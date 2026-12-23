@@ -1,4 +1,4 @@
-# Slinger Auto Load (SlingerAutoLoad) 1.0.0
+# Slinger Auto Load (SlingerAutoLoad) 1.0.1
 
 Loads slinger ammo lying near your hunter into the slinger automatically, without the pickup animation. F11 turns automatic pickup on and off, and Insert picks up one nearby ammo.
 
@@ -25,6 +25,7 @@ Loads slinger ammo lying near your hunter into the slinger automatically, withou
 - `F11`: turns automatic pickup on and off. A chat line shows the new state, and the choice is saved in the config file, so it is kept the next time you start the game.
 - `Insert`: loads the nearest ammo within range once. This works also while automatic pickup is off. Like a manual pickup, it may load a different ammo type; the ammo that was in the slinger is then dropped at your feet.
 - Change the keys with `ToggleKey` (default `"F11"`) and `PickupKey` (default `"Insert"`). Key names: `F1` to `F12`, `Insert`, `Delete`, `Home`, `End`, `PageUp`, `PageDown`, `Pause`, `NumPad0` to `NumPad9`, or a single letter or digit. `""` means no key.
+- `F5` opens the settings menu: change automatic pickup on/off, the pickup range (`RangeMeters`), the height difference (`MaxHeightMeters`) and which ammo types are picked up during play. Changes are saved to this mod's config file.
 
 ## Settings
 
@@ -44,7 +45,6 @@ Ammo type numbers for `SkipTypes`: `0` Stone, `1` Redpit, `2` Brightmoss, `3` Sc
 | `KeyMayChangeType` | `true` | The pickup key may load a different ammo type; the ammo in the slinger is dropped at your feet, as with a manual pickup. |
 | `AutoMayChangeType` | `false` | `true`: automatic pickup may also load a different type while shots are left (the ammo in the slinger is dropped at your feet). Never from a pile, and not while a pile you dropped earlier is still on the ground. |
 | `AutoOverflow` | `true` | Automatic pickup of ammo of the loaded type that does not all fit. `true`: take it like a manual pickup (the rest is dropped as a pile) while no pile you dropped earlier is still on the ground. `false`: take only ammo that fits completely. |
-| `SoloOnly` | `false` | `true`: do nothing while another hunter is in your stage or the quest has more than one member (see "Multiplayer"). |
 | `ScanSeconds` | `0.25` | Seconds between two automatic searches (0.05 to 5). |
 | `MinSecondsBetweenPickups` | `0.5` | Shortest time in seconds between two pickups by the mod (0.1 to 10). |
 | `SettleSeconds` | `3` | Seconds to wait after a stage change before the mod does anything (0.5 to 30). |
@@ -56,10 +56,17 @@ Ammo type numbers for `SkipTypes`: `0` Stone, `1` Redpit, `2` Brightmoss, `3` Sc
 | `SkipTypes` | `[]` | Ammo type numbers that are never picked up, by the key or automatically. |
 | `PickOtherTypes` | `true` | Whether ammo types that are not in the list of type numbers above are picked up. |
 
+## Settings menu (F5)
+
+- Press `F5` in the game to open the settings menu. It is built into this mod, so there is nothing else to download.
+- The menu lists all SharpPluginLoader mods you have installed. Most mods by LoneWolfYamamoto can be switched on and off and set up there while you play.
+- With several of these mods installed, there is still only one menu.
+- The menu starts in English and can be switched to Japanese. The language also applies to the settings screens of the mods. Its key (`MenuKey`), its language and the values you change are kept in `nativePC\plugins\CSharp\ModMenuSettings\ModMenuSettings.json`. Mods with a settings screen of their own keep their settings in their own json file.
+- A value you changed in the menu is used again at the next start, even if you edit the mod's config file. To change it, use the menu again, or delete `ModMenuSettings.json` while the game is closed.
+
 ## Multiplayer
 
 - The mod works in multiplayer too, and it gives you an advantage over a manual pickup because there is no pickup animation. It does not check who dropped the ammo, so it can also take ammo that teammates dropped, or ammo a monster dropped after a teammate's attack. A teammate may then find that ammo gone.
-- If you do not want this, set `SoloOnly` (default `false`) to `true`. The mod then does nothing while another hunter is in your stage or the quest has two or more members, so a hunter joining by SOS stops it at once.
 
 ## Known issues
 
@@ -73,7 +80,7 @@ Ammo type numbers for `SkipTypes`: `0` Stone, `1` Redpit, `2` Brightmoss, `3` Sc
 
 ## Uninstallation
 
-Close the game and delete the folder `nativePC\plugins\CSharp\SlingerAutoLoad`.
+Close the game and delete the folder `nativePC\plugins\CSharp\SlingerAutoLoad`. When you have removed all mods by LoneWolfYamamoto, you can delete the folder `ModMenuSettings` too.
 
 ## Disclaimer
 
@@ -115,6 +122,7 @@ Source: https://github.com/LoneWolfYamamoto/SlingerAutoLoad
 - `F11`：自動拾いのオン/オフ。チャットに状態が出て、設定ファイルに保存されるので、次に起動したときもそのままです。
 - `Insert`：範囲内の弾を 1 つ込めます。自動拾いがオフでも使えます。手で拾うときと同じく別の種類にも入れ替え、込めていた弾は足元に落ちます。
 - キーは `ToggleKey`（初期値 `"F11"`）と `PickupKey`（初期値 `"Insert"`）で変えられます。`""` にするとキーなしです。
+- `F5` の設定メニュー：ゲームの途中で、自動拾いのオン/オフ、拾う距離（`RangeMeters`）、高さの差（`MaxHeightMeters`）、拾う弾の種類を変えられます。変えた設定は、この MOD の設定ファイルに保存されます。
 
 ### 主な設定
 
@@ -130,7 +138,6 @@ Source: https://github.com/LoneWolfYamamoto/SlingerAutoLoad
 ### マルチプレイ
 
 - マルチプレイでも動き、モーションがない分、手で拾うより有利になります。誰が落とした弾かは見分けないため、仲間が落とした弾や、仲間の攻撃でモンスターが落とした弾も拾うことがあります。その場合、仲間が拾いに行っても弾がないことがあります。
-- 気になるときは `SoloOnly`（初期値 `false`）を `true` にしてください。同じステージにほかのハンターがいるときと、参加者が 2 人以上のときは何もしません。救難信号で人が入ると、その時点で止まります。
 
 ### 注意点
 
@@ -157,9 +164,18 @@ Source: https://github.com/LoneWolfYamamoto/SlingerAutoLoad
 - zip をゲームフォルダ（`MonsterHunterWorld.exe` のある場所）に展開し、`nativePC\plugins\CSharp\SlingerAutoLoad\SlingerAutoLoad.dll` の位置に置かれるようにします。
 - 設定ファイル `nativePC\plugins\CSharp\SlingerAutoLoad\SlingerAutoLoad.json` は初回起動時に作られます。編集はゲームを閉じてから行ってください。
 
+### 設定メニュー（F5）
+
+- ゲーム中に `F5` を押すと、設定メニューが開きます。この MOD に入っているので、ほかに導入するものはありません。
+- メニューには、導入している SharpPluginLoader の MOD がすべて並びます。LoneWolfYamamoto の MOD は、ほとんどがゲーム中にオン/オフと設定を変えられます。
+- この作者の MOD を複数入れていても、メニューは 1 つだけです。
+- 初めは英語で、画面の上で日本語に切り替えられます。各 MOD の設定画面も同じ言語になります。メニューのキー（`MenuKey`）、言語、変えた値は `nativePC\plugins\CSharp\ModMenuSettings\ModMenuSettings.json` に残ります。自分の設定画面を持つ MOD の設定は、その MOD の json に残ります。
+- メニューで変えた値は、MOD の設定ファイルを書き換えても、次の起動でまた使われます。変えるときはメニューで変え直すか、ゲームを閉じて `ModMenuSettings.json` を削除してください。
+
 ### 削除
 
 - ゲームを閉じて `nativePC\plugins\CSharp\SlingerAutoLoad` フォルダを削除します。
+- この作者の MOD をすべて削除したら、`ModMenuSettings` フォルダも削除できます。
 
 ### 注意
 

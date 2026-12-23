@@ -1,4 +1,4 @@
-// SlingerAutoLoad 1.0.0 (SharpPluginLoader 2.0.0, Monster Hunter World: Iceborne 15.23, build 421810).
+// SlingerAutoLoad 1.0.1 (SharpPluginLoader 2.0.0, Monster Hunter World: Iceborne 15.23, build 421810).
 //
 // Loads slinger ammo lying near your own hunter into the slinger, the way the game's own pickup does it, but without
 // the pickup animation. It calls the game's own pickup functions in the game's own order:
@@ -16,7 +16,6 @@
 // - only build 421810, and only when the start bytes of all 7 functions and the request vtable are as expected;
 // - only the main player, alive, in a field stage (sMhArea: no stage change / rebuild / jump / title return pending, every
 //   area loaded, D334 == D328, D2EA == 0), SettleSeconds after a stage or player change, not after the quest ended;
-// - SoloOnly (off by default): no other hunter in sPlayer's 24 slots and at most 1 valid member in the quest network session;
 // - the game's own pickup gates: sPlayer+0xB008 <= 0, sMhPad+0xE68/E88 bit 1 clear, pl+0x8954 & 0x7000 == 0, no pop kind
 //   in state 2; with RespectPickupTiming also the game's pickup timing test of the current action, re-done with reads
 //   (without it the ammo would be loaded in the middle of an attack). PickWhileDrawn (on by default) goes past that
@@ -82,8 +81,6 @@ namespace SlingerAutoLoad
         // pickup (the rest is dropped at the feet as a pile), but only while no pile dropped earlier is still on the ground
         // (the game removes that earlier pile when it drops a new one). false = only objects that fit completely.
         public bool AutoOverflow { get; set; } = true;
-        // true = only when no other hunter is in the stage or in the quest session. false (the default) = also in multiplayer.
-        public bool SoloOnly { get; set; } = false;
         // Seconds between automatic scans, and the shortest time between two pickups.
         public float ScanSeconds { get; set; } = 0.25f;
         public float MinSecondsBetweenPickups { get; set; } = 0.5f;
@@ -139,7 +136,7 @@ namespace SlingerAutoLoad
     {
         public string Name => "SlingerAutoLoad";
         public string Author => "LoneWolfYamamoto";
-        private const string Ver = "1.0.0";
+        private const string Ver = "1.0.1";
         private const uint Build421810 = 0x66D13CB6;
 
         // ---------- game addresses (RVA, build 421810) ----------
@@ -147,7 +144,7 @@ namespace SlingerAutoLoad
                            RvaCancel = 0x179F400, RvaVisual = 0x1F57EC0, RvaFill = 0x1CF2C10;
         private const long RvaReqVtbl = 0x322C010, RvaReqKind = 0x2419B0;           // request vtable, its slot 1 = "mov eax,2; ret"
         private const long RvaGmHandler = 0x1CF31C0, RvaGm014Handler = 0x1CF63A0;   // message handlers (vtable +0xA0)
-        private const long RvaUnitMgr = 0x51238C8, RvaPlayerMgr = 0x500ECA0, RvaPad = 0x51C4558, RvaNet = 0x51C46B8;
+        private const long RvaUnitMgr = 0x51238C8, RvaPlayerMgr = 0x500ECA0, RvaPad = 0x51C4558;
         private const uint IdGm000 = 0x6BB98A66, IdGm000_014 = 0x20DC11EB;        // DTI ids (CRC32 & 0x7FFFFFFF)
         private const int EmptyType = 0x1E;
 
@@ -243,8 +240,11 @@ namespace SlingerAutoLoad
         // ---------- load / unload ----------
         public PluginData Initialize() => new PluginData();
 
+        public void OnImGuiFreeRender() => EmbeddedModMenu.EmbeddedMenu.Draw();
+
         public void OnLoad()
         {
+            EmbeddedModMenu.EmbeddedMenu.Attach(this);
             try
             {
                 bool readOk = true;
@@ -291,7 +291,7 @@ namespace SlingerAutoLoad
 
                 var msg = $"loaded {Ver}: auto pickup={c.Enabled}, toggle key={c.ToggleKey} (vk 0x{_vkToggle:X}), pickup key={c.PickupKey} (vk 0x{_vkPick:X}), " +
                           $"range {c.RangeMeters:0.#} m (height {c.MaxHeightMeters:0.#} m), respect pickup timing={c.RespectPickupTiming}, pick while drawn={c.PickWhileDrawn}, key may change type={c.KeyMayChangeType}, auto may change type={c.AutoMayChangeType}, " +
-                          $"solo only={c.SoloOnly}, language={c.Language}, not picked: {SkipText()}, exe=0x{_exe:X} ({(_memOk ? "421810" : "NOT 421810")}), functions {(_fnOk ? (_hooked == null ? "as expected" : "as expected, some hooked by another mod: " + _hooked) : "NOT as expected (" + (_offReason ?? "?") + "): nothing will be called")}, log={_logPath ?? "off"}";
+                          $"language={c.Language}, not picked: {SkipText()}, exe=0x{_exe:X} ({(_memOk ? "421810" : "NOT 421810")}), functions {(_fnOk ? (_hooked == null ? "as expected" : "as expected, some hooked by another mod: " + _hooked) : "NOT as expected (" + (_offReason ?? "?") + "): nothing will be called")}, log={_logPath ?? "off"}";
                 Log.Info("[SlingerAutoLoad] " + msg);
                 Write(msg);
             }
@@ -392,6 +392,7 @@ namespace SlingerAutoLoad
 
         public void OnUnload()
         {
+            EmbeddedModMenu.EmbeddedMenu.Detach();
             try
             {
                 try { if (_rangeSaveAt > 0) { _rangeSaveAt = 1e-9; SaveRangeIfDue(); } } catch { }   // a change not saved yet
@@ -682,25 +683,6 @@ namespace SlingerAutoLoad
 
             long sp = Ptr(_exe + RvaPlayerMgr);
             if (sp == 0) return "no sPlayer";
-            if (c.SoloOnly)
-            {
-                for (int i = 0; i < 24; i++)
-                {
-                    long p = Ptr(sp + 0x58 + i * 0x740L);
-                    if (p != 0 && p != pl && (U8(p + 0xC, 0) & 0xE) != 0) return "another hunter in the stage";
-                }
-                long net = Ptr(_exe + RvaNet);
-                long s0 = net != 0 ? Ptr(net + 0x258) : 0;
-                long db0 = s0 != 0 ? Ptr(s0 + 0x10) : 0;
-                if (db0 != 0 && (U8(db0 + 0xBFF0, 0) & 1) != 0)
-                {
-                    var flags = new byte[16 * 0x130];
-                    if (!TryReadBytes(db0 + 0x66D0, flags, flags.Length)) return "quest session unreadable";
-                    int members = 0;
-                    for (int i = 0; i < 16; i++) if (flags[i * 0x130] != 0) members++;
-                    if (members > 1) return $"{members} members in the quest session";
-                }
-            }
 
             // the game's own pickup gates
             if (!(F32(sp + 0xB008, 1f) <= 0f)) return "pickups blocked (sPlayer+0xB008)";
@@ -1156,6 +1138,7 @@ namespace SlingerAutoLoad
 
         public void OnUpdate(float deltaTime)
         {
+            EmbeddedModMenu.EmbeddedMenu.Update();
             try
             {
                 var c = Cfg;
