@@ -1,4 +1,4 @@
-// SlingerAutoLoad 1.0.1 (SharpPluginLoader 2.0.0, Monster Hunter World: Iceborne 15.23, build 421810).
+// SlingerAutoLoad 1.0.2 (SharpPluginLoader 2.0.0, Monster Hunter World: Iceborne 15.23, build 421810).
 //
 // Loads slinger ammo lying near your own hunter into the slinger, the way the game's own pickup does it, but without
 // the pickup animation. It calls the game's own pickup functions in the game's own order:
@@ -15,7 +15,9 @@
 // When it acts (every check is a read; the plugin itself writes no game memory, only the game functions above do):
 // - only build 421810, and only when the start bytes of all 7 functions and the request vtable are as expected;
 // - only the main player, alive, in a field stage (sMhArea: no stage change / rebuild / jump / title return pending, every
-//   area loaded, D334 == D328, D2EA == 0), SettleSeconds after a stage or player change, not after the quest ended;
+//   area loaded, D334 == D328, D2EA == 0), SettleSeconds after a stage or player change, not from the results of
+//   a quest on, nor after it was abandoned, returned from or left (the goal or a failure alone does not stop it, alone and
+//   online the same), until another stage, a new quest, or the same stage loaded again after the quest (see FollowQuest);
 // - the game's own pickup gates: sPlayer+0xB008 <= 0, sMhPad+0xE68/E88 bit 1 clear, pl+0x8954 & 0x7000 == 0, no pop kind
 //   in state 2; with RespectPickupTiming also the game's pickup timing test of the current action, re-done with reads
 //   (without it the ammo would be loaded in the middle of an attack). PickWhileDrawn (on by default) goes past that
@@ -136,7 +138,7 @@ namespace SlingerAutoLoad
     {
         public string Name => "SlingerAutoLoad";
         public string Author => "LoneWolfYamamoto";
-        private const string Ver = "1.0.1";
+        private const string Ver = "1.0.2";
         private const uint Build421810 = 0x66D13CB6;
 
         // ---------- game addresses (RVA, build 421810) ----------
@@ -144,7 +146,7 @@ namespace SlingerAutoLoad
                            RvaCancel = 0x179F400, RvaVisual = 0x1F57EC0, RvaFill = 0x1CF2C10;
         private const long RvaReqVtbl = 0x322C010, RvaReqKind = 0x2419B0;           // request vtable, its slot 1 = "mov eax,2; ret"
         private const long RvaGmHandler = 0x1CF31C0, RvaGm014Handler = 0x1CF63A0;   // message handlers (vtable +0xA0)
-        private const long RvaUnitMgr = 0x51238C8, RvaPlayerMgr = 0x500ECA0, RvaPad = 0x51C4558;
+        private const long RvaUnitMgr = 0x51238C8, RvaPlayerMgr = 0x500ECA0, RvaPad = 0x51C4558, RvaQuest = 0x500ED30;
         private const uint IdGm000 = 0x6BB98A66, IdGm000_014 = 0x20DC11EB;        // DTI ids (CRC32 & 0x7FFFFFFF)
         private const int EmptyType = 0x1E;
 
@@ -612,7 +614,7 @@ namespace SlingerAutoLoad
         private int _stage = -2;
         private long _lastPlayer;
         private double _stageAt, _playerAt, _nextStageRead, _nextScan, _lastPickupAt = -100, _nextReport;
-        private volatile bool _questEnding;
+        private bool _questEnding;
 
         private void ResetSearch()
         {
@@ -652,6 +654,78 @@ namespace SlingerAutoLoad
                 _playerAt = now;
                 ResetSearch();
             }
+        }
+
+        // ---------- the quest (reads only) ----------
+        // Followed once per frame by the game's own numbers, not by the quest events of SharpPluginLoader: of a goal or a failure it tells only
+        // online, and it tells of everything just before the game changes its numbers. The events only go to the log.
+        //   sQuest +0x54, the state: 0 none, 1 accepted, 2 running, 3 and 4 goal reached, 5 failed, 6 abandoned, 7 returned from
+        //   sQuest +0x38, the phase: 2 running, 4 the count-down after the end, more than 4 the results
+        // The goal or a failure alone does not end anything: the hunter can walk about until the count-down is over. A quest is over here when its
+        // results begin and when it is abandoned, returned from or left. Then nothing more is loaded until another stage or a new quest, or
+        // until the same stage is loaded again without a quest (the hunter stayed there).
+        private int _questState = -1, _questId = -1;   // as in the last frame, -1 = not read yet
+        private bool _loadsAgain;                      // the same stage is loaded again after a quest
+
+        private void FollowQuest(double now)
+        {
+            long q = Ptr(_exe + RvaQuest);
+            if (q == 0 || !TryRead(q + 0x54, out int state) || !TryRead(q + 0x38, out int phase) || !TryRead(q + 0x4C, out int id)) return;
+            if (state >= 0 && state <= 7 && (state == 0 || id != -1))   // (a state without a number: the game is accepting the quest just now)
+            {
+                bool left = _questState >= 2 && (state < 2 || id != _questId);
+                bool entered = state >= 2 && _questState >= 0 && (left || _questState < 2 || (state == 2 && _questState > 2));
+                bool ended = state > 2 && (entered || _questState == 2);
+                if (left) { _questEnding = true; Write($"quest {_questId} is left: nothing more is loaded in this stage"); }
+                if (entered && _questEnding) WorkAgain(now, $"quest {id} begins");
+                if (ended)
+                {
+                    if (state >= 6) _questEnding = true;
+                    Write($"quest {id}: {(state >= 6 ? "given up or returned from: nothing more is loaded in this stage" : state == 5 ? "failed" : "goal reached")}");
+                }
+                _questState = state;
+                _questId = id;
+            }
+            if (state > 2 && phase > 4 && !_questEnding)
+            {
+                _questEnding = true;
+                Write($"the results of quest {id} begin: nothing more is loaded in this stage");
+            }
+
+            if (!_questEnding && !_loadsAgain) return;
+            bool loads = SameStageLoads();
+            if (_questEnding && loads && state < 2)
+            {
+                _loadsAgain = true;
+                WorkAgain(now, "the same stage is loaded again after the quest");
+            }
+            if (loads && _loadsAgain) _stageAt = now;   // SettleSeconds count from the end of the loading
+            else if (now - _stageAt >= Cfg.SettleSeconds) _loadsAgain = false;
+        }
+
+        private void WorkAgain(double now, string why)
+        {
+            _questEnding = false;
+            _stageAt = now;
+            ResetSearch();
+            Write($"{why}: ammo is loaded again");
+        }
+
+        // The stage in which the hunter is gets loaded again. Its number stays the same: the change is pending for one frame, after that one of
+        // the areas is not loaded for some seconds.
+        private bool SameStageLoads()
+        {
+            long a = AreaPtr();
+            int s = a != 0 ? I32(a + 0xD328, -1) : -1;
+            if (s <= 0 || s != _stage || I32(a + 0xD320, -1) != s) return false;
+            if (U8(a + 0xD330, 0) != 0) return true;
+            int areas = Math.Min(8, I32(a + 0x803C, 0));
+            for (int i = 0; i < areas; i++)
+            {
+                long ar = Ptr(a + 0x8048 + i * 8L);
+                if (ar != 0 && U8(ar + 0x38, 1) == 0) return true;
+            }
+            return false;
         }
 
         // ---------- gates (all reads) ----------
@@ -1149,6 +1223,7 @@ namespace SlingerAutoLoad
                 if (Edge(_vkToggle, front, ref _toggleWas)) SetEnabled(!c.Enabled, "key"); // also says so when it cannot work
                 bool keyPressed = Edge(_vkPick, front, ref _pickWas);
                 if (!_fnOk || _req == 0) { BrokenNotice(c, now); return; }
+                FollowQuest(now);   // also while the automatic pickup is switched off
 
                 long pl = 0;
                 try { pl = Player.MainPlayer?.Instance ?? 0; } catch { pl = 0; }
@@ -1284,11 +1359,12 @@ namespace SlingerAutoLoad
             return true;
         }
 
-        public void OnQuestComplete(int questId) { try { _questEnding = true; Write($"quest complete {questId}"); } catch { } }
-        public void OnQuestFail(int questId) { try { _questEnding = true; Write($"quest fail {questId}"); } catch { } }
-        public void OnQuestAbandon(int questId) { try { _questEnding = true; Write($"quest abandon {questId}"); } catch { } }
-        public void OnQuestReturn(int questId) { try { _questEnding = true; Write($"quest return {questId}"); } catch { } }
-        public void OnQuestLeave(int questId) { try { _questEnding = true; Write($"quest leave {questId}"); } catch { } }
+        // only for the log, see FollowQuest
+        public void OnQuestComplete(int questId) { try { Write($"quest complete {questId}"); } catch { } }
+        public void OnQuestFail(int questId) { try { Write($"quest fail {questId}"); } catch { } }
+        public void OnQuestAbandon(int questId) { try { Write($"quest abandon {questId}"); } catch { } }
+        public void OnQuestReturn(int questId) { try { Write($"quest return {questId}"); } catch { } }
+        public void OnQuestLeave(int questId) { try { Write($"quest leave {questId}"); } catch { } }
         public void OnQuestEnter(int questId) { try { Write($"quest enter {questId}"); } catch { } }
     }
 }

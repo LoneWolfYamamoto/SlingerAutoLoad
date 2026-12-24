@@ -1,4 +1,4 @@
-# Slinger Auto Load (SlingerAutoLoad) 1.0.1
+# Slinger Auto Load (SlingerAutoLoad) 1.0.2
 
 Loads slinger ammo lying near your hunter into the slinger automatically, without the pickup animation. F11 turns automatic pickup on and off, and Insert picks up one nearby ammo.
 
@@ -67,6 +67,7 @@ Ammo type numbers for `SkipTypes`: `0` Stone, `1` Redpit, `2` Brightmoss, `3` Sc
 ## Multiplayer
 
 - The mod works in multiplayer too, and it gives you an advantage over a manual pickup because there is no pickup animation. It does not check who dropped the ammo, so it can also take ammo that teammates dropped, or ammo a monster dropped after a teammate's attack. A teammate may then find that ammo gone.
+- After the quest goal is reached or the quest fails, it goes on, by itself and with the key, until the countdown is over, alone and online. If you stay in the same area after the quest, it starts again about 3 seconds after the area has loaded.
 
 ## Known issues
 
@@ -138,6 +139,7 @@ Source: https://github.com/LoneWolfYamamoto/SlingerAutoLoad
 ### マルチプレイ
 
 - マルチプレイでも動き、モーションがない分、手で拾うより有利になります。誰が落とした弾かは見分けないため、仲間が落とした弾や、仲間の攻撃でモンスターが落とした弾も拾うことがあります。その場合、仲間が拾いに行っても弾がないことがあります。
+- クエストの目標を達成したあとや失敗したあとも、カウントダウンが終わるまで、自動でもキーでも込めます。ソロでもオンラインでも同じです。クエストのあと同じ場所の探索に残ったときは、読み込みが終わって約 3 秒で、また込め始めます。
 
 ### 注意点
 

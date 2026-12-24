@@ -5,7 +5,7 @@
     <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <AssemblyName>SlingerAutoLoad</AssemblyName>
     <RootNamespace>SlingerAutoLoad</RootNamespace>
-    <Version>1.0.1</Version>
+    <Version>1.0.2</Version>
     <Authors>LoneWolfYamamoto</Authors>
     <Copyright>Copyright (c) 2026 LoneWolfYamamoto</Copyright>
     <GenerateDocumentationFile>false</GenerateDocumentationFile>
